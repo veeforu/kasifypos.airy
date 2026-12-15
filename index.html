@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>KASIFY POS - AIRY STORE</title>
+  <title>VEE POS - AIRY STORE</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <style>
     :root {
@@ -13,7 +13,7 @@
       --card-border: #e2e8f0;
       --content: #f1f5f9;
       --border: #cbd5e1;
-      --primary: #dc2626; /* KASIFY Red */
+      --primary: #dc2626; /* VEE Red */
       --primary-hover: #b91c1c;
       --primary-foreground: #ffffff;
       --muted-foreground: #64748b;
@@ -125,7 +125,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
           </svg>
           <div class="flex flex-col leading-none">
-            <span class="font-black text-[11px] tracking-wider">KASIFY</span>
+            <span class="font-black text-[11px] tracking-wider">VEE</span>
             <span class="font-bold text-[8px] tracking-widest opacity-90">POS</span>
           </div>
         </div>
@@ -781,7 +781,7 @@
 
             <textarea id="rawAppsScript" class="hidden">/**
  * ==============================================================================
- * GOOGLE APPS SCRIPT - KASIFY POS (AIRY STORE - FORMAT DETAIL PENJUALAN & FOTO DRIVE)
+ * GOOGLE APPS SCRIPT - VEE POS (AIRY STORE - FORMAT DETAIL PENJUALAN & FOTO DRIVE)
  * ==============================================================================
  * Folder Utama  : 1FZqmxhtEDXi_kkc7qgqbOBh0S5h-h6cJ (KASIRAIRY2-255156566)
  * Folder Foto   : 1ppgs9lMpuQEG0ysL2jpVU0xj5rnwHbtv (PRODUK_Images)
@@ -792,7 +792,7 @@ const DEFAULT_IMAGES_FOLDER_ID = '1ppgs9lMpuQEG0ysL2jpVU0xj5rnwHbtv';
 
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
-  ui.createMenu('🚀 KASIFY POS')
+  ui.createMenu('🚀 VEE POS')
     .addItem('⚡ Pastikan Sheet Tambahan Siap (ARUS STOCK, SHIFT, VOID)', 'setupDatabase')
     .addItem('📊 Cek Status Database', 'checkDatabaseStatus')
     .addToUi();
@@ -886,7 +886,7 @@ function setupDatabase() {
   }
 
   SpreadsheetApp.flush();
-  SpreadsheetApp.getActiveSpreadsheet().toast('Sheet KASIFY POS (AIRY STORE) siap digunakan!', 'Sukses', 5);
+  SpreadsheetApp.getActiveSpreadsheet().toast('Sheet VEE POS (AIRY STORE) siap digunakan!', 'Sukses', 5);
 }
 
 function formatHeader(range, bgColor) {
@@ -5306,7 +5306,7 @@ function renderThermalReceipt(tx) {
       <div class="receipt-divider-double"></div>
       <div class="text-center text-[0.9em] pt-1 space-y-0.5">
         <p class="font-bold">${escapeHtml(store.footer)}</p>
-        <p class="text-[0.8em]">POWERED BY KASIFY POS</p>
+        <p class="text-[0.8em]">POWERED BY VEE POS</p>
       </div>
     </div>
   `;
