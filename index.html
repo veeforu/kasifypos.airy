@@ -768,7 +768,7 @@
 
             <div>
               <label class="block font-semibold mb-1 text-[var(--muted-foreground)]">URL Google Apps Script Web App (API Input Transaksi &amp; Upload Foto)</label>
-              <input id="cfgAppsScriptUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+              <input id="cfgAppsScriptUrl" type="url" value="https://script.google.com/macros/s/AKfycbzaHQagfeQdnA76AHocO4P0rJ61Cc4V7SCVOvVFyQ8iOWCVBRzGBRC7mrEDRtdHtMRM/exec" placeholder="https://script.google.com/macros/s/.../exec"
                 class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] font-mono text-[11px]" />
               <p class="text-[10px] text-[var(--muted-foreground)] mt-1">URL ini didapat setelah melakukan Deploy Web App di Apps Script Spreadsheet DETAIL PENJUALAN.</p>
             </div>
@@ -1011,11 +1011,107 @@ function doGet(e) {
       }
     }
 
+    // Baca DETAIL PENJUALAN & PENJUALAN untuk sinkronisasi riwayat transaksi
+    const detailMap = {};
+    const detailSheet = ss.getSheetByName('DETAIL PENJUALAN');
+    if (detailSheet && detailSheet.getLastRow() > 1) {
+      const dData = detailSheet.getDataRange().getValues();
+      for (let i = 1; i < dData.length; i++) {
+        const dRow = dData[i];
+        const idDetail = String(dRow[0] || '').trim();
+        const idPenjual = String(dRow[1] || '').trim();
+        if (!idPenjual) continue;
+        const namaItem = String(dRow[2] || '').trim();
+        const qty = Number(dRow[3]) || 1;
+        const price = Number(dRow[4]) || 0;
+        const diskon = Number(dRow[5]) || 0;
+        const hargaBeli = Number(dRow[6]) || 0;
+        const subtotal = Number(dRow[7]) || Math.max(0, (qty * price) - diskon);
+        if (!detailMap[idPenjual]) detailMap[idPenjual] = [];
+        detailMap[idPenjual].push({
+          idDetail: idDetail,
+          idPenjual: idPenjual,
+          sku: namaItem,
+          nama: namaItem,
+          qty: qty,
+          price: price,
+          diskon: diskon,
+          hargaBeli: hargaBeli,
+          subtotal: subtotal
+        });
+      }
+    }
+
+    const jualSheet = ss.getSheetByName('PENJUALAN');
+    const transactions = [];
+    if (jualSheet && jualSheet.getLastRow() > 1) {
+      const jData = jualSheet.getDataRange().getValues();
+      const pad = n => String(n).padStart(2, '0');
+      for (let i = jData.length - 1; i >= 1; i--) {
+        const jRow = jData[i];
+        const idPenjual = String(jRow[0] || '').trim();
+        if (!idPenjual) continue;
+
+        const rawTanggal = jRow[1];
+        let tanggalStr = '';
+        if (rawTanggal instanceof Date) {
+          tanggalStr = `${pad(rawTanggal.getDate())}/${pad(rawTanggal.getMonth() + 1)}/${rawTanggal.getFullYear()} ${pad(rawTanggal.getHours())}.${pad(rawTanggal.getMinutes())}.${pad(rawTanggal.getSeconds())}`;
+        } else {
+          tanggalStr = String(rawTanggal || '').trim();
+        }
+
+        const totalBelanja = Number(jRow[2]) || 0;
+        const totalKeuntungan = Number(jRow[3]) || 0;
+        const nominalBayar = Number(jRow[4]) || 0;
+        const metodeLabel = String(jRow[5] || 'CASH').trim().toUpperCase();
+        const kembalian = Number(jRow[6]) || 0;
+        const note = String(jRow[7] || '').trim();
+        const isVoid = metodeLabel === 'VOID';
+
+        let metodePembayaran = metodeLabel;
+        let splitCash = 0;
+        let splitQris = 0;
+        if (metodeLabel.indexOf('SPLIT') === 0) {
+          metodePembayaran = 'SPLIT';
+          const cashMatch = metodeLabel.match(/CASH\s+(\d+)/i);
+          const qrisMatch = metodeLabel.match(/QRIS\s+(\d+)/i);
+          if (cashMatch) splitCash = Number(cashMatch[1]) || 0;
+          if (qrisMatch) splitQris = Number(qrisMatch[1]) || 0;
+        }
+
+        const txItems = detailMap[idPenjual] || [];
+        const discount = txItems.reduce((s, it) => s + (Number(it.diskon) || 0), 0);
+        const subtotal = txItems.length > 0
+          ? txItems.reduce((s, it) => s + (Number(it.qty) * Number(it.price)), 0)
+          : (totalBelanja + discount);
+
+        transactions.push({
+          idPenjual: idPenjual,
+          tanggal: tanggalStr,
+          subtotal: subtotal,
+          discount: discount,
+          totalBelanja: totalBelanja,
+          totalKeuntungan: totalKeuntungan,
+          nominalBayar: nominalBayar,
+          metodePembayaran: metodePembayaran,
+          metodeLabel: metodeLabel,
+          splitCash: splitCash,
+          splitQris: splitQris,
+          kembalian: kembalian,
+          note: note,
+          items: txItems,
+          isVoid: isVoid,
+          synced: true
+        });
+      }
+    }
+
     return ContentService.createTextOutput(JSON.stringify({
       success: true,
       storeInfo: storeInfo,
       products: products,
       stockLogs: stockLogs,
+      transactions: transactions,
       serverTime: new Date().toISOString()
     })).setMimeType(ContentService.MimeType.JSON);
 
@@ -2377,6 +2473,7 @@ function generateShortHex() {
 // DEFAULT DATABASE & GOOGLE DRIVE CONFIG (AIRY STORE)
 // ═══════════════════════════════════════════════════════
 const SPREADSHEET_ID = '1HhGFnC0m4h2Y8RlKuUU_X7eViqO3K1WHsMsHZ6ipyUw';
+const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzaHQagfeQdnA76AHocO4P0rJ61Cc4V7SCVOvVFyQ8iOWCVBRzGBRC7mrEDRtdHtMRM/exec';
 const DEFAULT_ROOT_FOLDER_ID = '1FZqmxhtEDXi_kkc7qgqbOBh0S5h-h6cJ';
 const DEFAULT_IMAGES_FOLDER_ID = '1ppgs9lMpuQEG0ysL2jpVU0xj5rnwHbtv';
 const DEFAULT_ADMIN_PIN = '1234';
@@ -2951,7 +3048,7 @@ function loadConfigurations() {
   if (imgLink) imgLink.href = `https://drive.google.com/drive/folders/${photoCfg.imagesFolderId}`;
 
   const apiUrl = getAppsScriptUrl();
-  document.getElementById('cfgAppsScriptUrl').value = apiUrl || '';
+  document.getElementById('cfgAppsScriptUrl').value = apiUrl || DEFAULT_APPS_SCRIPT_URL;
   if (document.getElementById('cfgSpreadsheetId')) {
     document.getElementById('cfgSpreadsheetId').value = SPREADSHEET_ID;
   }
@@ -2995,7 +3092,7 @@ function getPrinterConfig() {
 }
 
 function getAppsScriptUrl() {
-  try { return localStorage.getItem(STORAGE_KEYS.APPS_SCRIPT_URL) || ''; } catch (e) { return ''; }
+  try { return localStorage.getItem(STORAGE_KEYS.APPS_SCRIPT_URL) || DEFAULT_APPS_SCRIPT_URL; } catch (e) { return DEFAULT_APPS_SCRIPT_URL; }
 }
 
 function loadCategories() {
@@ -4391,8 +4488,28 @@ async function syncFromGoogleSheets(manualTrigger = false) {
         renderStockLogsTable();
       }
 
+      if (Array.isArray(data.transactions)) {
+        const localById = new Map(transactions.map(t => [String(t.idPenjual), t]));
+        const unsyncedLocal = transactions.filter(t => !t.synced);
+        const syncedFromSheet = data.transactions.map(st => {
+          const prev = localById.get(String(st.idPenjual));
+          return {
+            ...(prev || {}),
+            ...st,
+            cashier: (prev && prev.cashier) ? prev.cashier : (st.cashier || 'Kasir'),
+            items: (Array.isArray(st.items) && st.items.length > 0) ? st.items : (prev ? prev.items : []),
+            synced: true
+          };
+        });
+        const sheetIdSet = new Set(syncedFromSheet.map(t => String(t.idPenjual)));
+        const pendingOnly = unsyncedLocal.filter(t => !sheetIdSet.has(String(t.idPenjual)));
+        transactions = [...pendingOnly, ...syncedFromSheet];
+        saveTransactions();
+        renderHistoryList();
+      }
+
       updateSyncStatus('online', 'Sheets Terhubung');
-      if (manualTrigger) showToast(`Berhasil sinkron ${products.length} produk & foto dari Sheets!`, 'success');
+      if (manualTrigger) showToast(`Berhasil sinkron ${products.length} produk & ${transactions.length} riwayat transaksi!`, 'success');
     } else {
       throw new Error(data.error || 'Respons server tidak valid');
     }
@@ -5237,10 +5354,10 @@ function fallbackCopy(text, msg) {
 // ═══════════════════════════════════════════════════════
 function extractTxDateISO(tanggalStr) {
   const raw = String(tanggalStr || '').trim();
-  const ddmmyyyy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
-  if (ddmmyyyy) return `${ddmmyyyy[3]}-${ddmmyyyy[2]}-${ddmmyyyy[1]}`;
-  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const ddmmyyyy = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (ddmmyyyy) return `${ddmmyyyy[3]}-${ddmmyyyy[2].padStart(2, '0')}-${ddmmyyyy[1].padStart(2, '0')}`;
+  const iso = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
   return 'unknown';
 }
 
@@ -5284,7 +5401,7 @@ function renderHistoryTxCard(tx) {
       <div class="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--card-border)] flex-wrap">
         <div class="text-left sm:text-right mr-1">
           <p class="text-sm font-black ${tx.isVoid ? 'line-through text-[var(--muted-foreground)]' : 'text-[var(--primary)]'}">${formatRp(tx.totalBelanja)}</p>
-          <p class="text-[10px] text-[var(--muted-foreground)]">Kasir: ${escapeHtml(tx.cashier)}</p>
+          <p class="text-[10px] text-[var(--muted-foreground)]">Kasir: ${escapeHtml(tx.cashier || '-')}</p>
         </div>
         <button onclick="reprintTransaction('${escapeJs(tx.idPenjual)}')" class="px-3 py-1.5 rounded-xl border border-[var(--border)] hover:bg-[var(--content)] text-xs font-semibold cursor-pointer">🖨️ Struk</button>
         ${!tx.isVoid ? `
